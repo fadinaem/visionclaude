@@ -1,0 +1,33 @@
+name: Build VisionClaude IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project & Build Unsigned IPA
+        run: |
+          PROJ_DIR=$(dirname "$(find . -name "project.yml" | head -n 1)")
+          cd "$PROJ_DIR"
+          xcodegen generate
+          XCODEPROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(xcodebuild -list -project "$XCODEPROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print; exit}')
+          xcodebuild -project "$XCODEPROJ" -scheme "$SCHEME" -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP_PATH=$(find build -name "*.app" | head -n 1)
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r VisionClaude.ipa Payload
+          mv VisionClaude.ipa "$GITHUB_WORKSPACE/VisionClaude.ipa"
+
+      - name: Upload VisionClaude.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisionClaude-ipa
+          path: VisionClaude.ipa
