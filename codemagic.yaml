@@ -8,20 +8,24 @@ workflows:
     scripts:
       - name: Install XcodeGen and archive IPA
         script: |
+          set -e
           brew install xcodegen
           PROJ_DIR=$(dirname "$(find . -name "project.yml" | head -n 1)")
           cd "$PROJ_DIR"
           xcodegen generate
           XCODEPROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
           SCHEME=$(xcodebuild -list -project "$XCODEPROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print; exit}')
-          xcodebuild -project "$XCODEPROJ" -scheme "$SCHEME" -sdk iphoneos -configuration Release -archivePath build/App.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
-          APP_PATH=$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          xcodebuild -project "$XCODEPROJ" -scheme "$SCHEME" -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -archivePath "$PWD/build/App.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+          APP_PATH=$(find "$PWD/build/App.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
           EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Info.plist")
           echo "App: $APP_PATH | Executable: $EXEC_NAME"
-          ls -la "$APP_PATH"
           test -f "$APP_PATH/$EXEC_NAME"
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -ry "$CM_BUILD_DIR/VisionClaude.ipa" Payload
+          rm -rf "$CM_BUILD_DIR/Payload"
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/Payload/"
+          cd "$CM_BUILD_DIR"
+          ditto -c -k --sequesterRsrc --keepParent Payload VisionClaude.ipa
+          unzip -l VisionClaude.ipa | head -20
+          unzip -l VisionClaude.ipa | grep -q "\.app/Info.plist"
     artifacts:
       - VisionClaude.ipa
